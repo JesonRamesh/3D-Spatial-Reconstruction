@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="https://python.org"><img src="https://img.shields.io/badge/Python-3.11-3776ab?style=flat-square&logo=python&logoColor=white" alt="Python 3.11"/></a>
-  <a href="https://github.com/facebookresearch/MASt3R"><img src="https://img.shields.io/badge/MASt3R--SLAM-CVPR_2025-8b5cf6?style=flat-square" alt="MASt3R-SLAM"/></a>
+  <a href="https://github.com/rmurai0610/MASt3R-SLAM"><img src="https://img.shields.io/badge/MASt3R--SLAM-CVPR_2025-8b5cf6?style=flat-square" alt="MASt3R-SLAM"/></a>
   <a href="https://docs.nerf.studio"><img src="https://img.shields.io/badge/Gaussian_Splatting-nerfstudio-10b981?style=flat-square" alt="nerfstudio"/></a>
   <a href="https://github.com/IDEA-Research/Grounded-SAM-2"><img src="https://img.shields.io/badge/Semantics-Grounded_SAM2-f59e0b?style=flat-square" alt="Grounded SAM2"/></a>
   <a href="https://anthropic.com"><img src="https://img.shields.io/badge/Queries-Claude_API-ef4444?style=flat-square" alt="Claude API"/></a>
@@ -89,8 +89,10 @@ flowchart LR
 A per-voxel confidence score decouples *appearance quality* (Gaussian opacity) from *observability* (how well the region was actually covered by the camera):
 
 ```
-confidence(v) = 0.6 × gaussian_density(v) + 0.4 × camera_coverage(v)
+confidence(v) = 0.6 × point_density(v) + 0.4 × camera_coverage(v)
 ```
+
+`camera_coverage` counts the cameras within 3 m that face the voxel. It does not test for occlusion, so it is an approximation of true visibility.
 
 | Tag | Threshold | Meaning |
 |---|---|---|
@@ -120,7 +122,7 @@ confidence(v) = 0.6 × gaussian_density(v) + 0.4 × camera_coverage(v)
 
 ## Semantic Detections
 
-Open-vocabulary detection via Grounded SAM2 across 1,282 frames — 94% of 2.41M Gaussians labeled.
+Open-vocabulary detection via Grounded SAM2 across 1,282 frames — 94% of 2.41M Gaussians received a label. This is coverage, not accuracy: there is no 3D ground truth, and some wall and floor Gaussians pick up nearby object labels.
 
 <table>
   <tr>
@@ -175,7 +177,7 @@ python scripts/query_scene.py
 ```
 > Where is the laptop?
 → Laptop at (0.73m, 0.30m, 0.79m) · confidence 46.8% (sparse) · visible in 26 frames
-  Relations: on_top_of desk · next_to fan · next_to chair
+  Relations: next_to fan · next_to lamp · next_to monitor · next_to chair
 
 > Which objects are safe to interact with?
 → Most reliable: monitor (52.6%), fan (48.6%), laptop (46.8%)
@@ -192,14 +194,8 @@ GPU required for MASt3R-SLAM and Gaussian Splatting. Developed on UCL bluestreak
 # Extract frames
 python scripts/extract_frames.py --video data/raw/room_video_v2.MOV --output data/frames_v3/ --fps 4
 
-# MASt3R-SLAM  (~25 min, GPU)
-python scripts/run_mast3r_slam.py --frames data/frames_v3/ --output outputs/mast3r_out_v2/
-
-# COLMAP conversion
-python scripts/colmap_utils.py --trajectory outputs/mast3r_out_v2/trajectory.txt --output data/mast3r_out_v2/sparse/0/
-
-# Gaussian Splat  (~2 h, GPU)
-bash ucl_gpu/run_splat_job.sh
+# MASt3R-SLAM, COLMAP conversion and Gaussian Splat training (GPU)
+bash ucl_gpu/run_mast3r_v2.sh
 
 # Semantic segmentation  (~45 min, GPU)
 python scripts/run_semantic.py --frames_dir data/frames_v3/ --output_dir outputs/semantic/ --device cuda
@@ -250,7 +246,7 @@ python scripts/build_scene_graph.py
 
 **Custom COLMAP writer** — `pycolmap` 4.0 broke the `Image()` API on Python 3.11+; a 200-line custom binary writer has zero extra dependencies.
 
-**Per-voxel confidence over Gaussian opacity** — opacity encodes appearance, not observability. Camera ray density is an independent signal that opacity cannot provide.
+**Per-voxel confidence over Gaussian opacity** — opacity encodes appearance, not observability. Camera coverage is a separate signal that opacity cannot provide.
 
 **Open-vocabulary Grounded SAM2** — any object label can be queried without retraining; confidence scores propagate through to the scene graph.
 
@@ -280,7 +276,7 @@ python scripts/build_scene_graph.py
 
 ## References
 
-1. **MASt3R-SLAM** · CVPR 2025 · [github.com/facebookresearch/MASt3R](https://github.com/facebookresearch/MASt3R)
+1. **MASt3R-SLAM** · CVPR 2025 · [github.com/rmurai0610/MASt3R-SLAM](https://github.com/rmurai0610/MASt3R-SLAM)
 2. **VGGT** · Wang et al., CVPR 2025 Best Paper · [github.com/facebookresearch/vggt](https://github.com/facebookresearch/vggt)
 3. **Grounding DINO** · Liu et al., ECCV 2024 · [arXiv:2303.05499](https://arxiv.org/abs/2303.05499)
 4. **SAM 2** · Ravi et al. · [github.com/facebookresearch/sam2](https://github.com/facebookresearch/sam2)
